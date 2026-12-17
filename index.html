@@ -1,0 +1,174 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>교통 키오스크 음성 인식</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:30px 18px;
+  font-family:Arial,"Malgun Gothic",sans-serif;
+  background:#FBF5EF;
+  color:#3F3029;
+  text-align:center;
+}
+.card{
+  max-width:650px;
+  margin:50px auto;
+  padding:30px 22px;
+  background:white;
+  border:1px solid #E6D5C8;
+  border-radius:18px;
+}
+h1{color:#75402F;font-size:30px}
+p{font-size:19px;line-height:1.7}
+button{
+  border:0;
+  border-radius:12px;
+  padding:18px 28px;
+  margin:10px;
+  background:#75402F;
+  color:white;
+  font-size:21px;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:disabled{opacity:.5}
+#status{
+  margin:24px 0;
+  padding:20px;
+  background:#FFF8F1;
+  border-radius:12px;
+  font-size:19px;
+  line-height:1.7;
+}
+#result{
+  min-height:65px;
+  padding:18px;
+  border:2px solid #E6D5C8;
+  border-radius:12px;
+  font-size:22px;
+  line-height:1.6;
+  word-break:keep-all;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>음성 인식 테스트</h1>
+  <p>버튼을 누르고 가고 싶은 목적지를 말씀해 주세요.</p>
+
+  <button id="startBtn" onclick="startRecognition()">음성으로 말하기</button>
+  <button id="stopBtn" onclick="stopRecognition()" disabled>인식 중지</button>
+
+  <div id="status">마이크 버튼을 눌러 시작해 주세요.</div>
+  <div id="result">인식된 내용이 여기에 표시됩니다.</div>
+</div>
+
+<script>
+let recognition = null;
+let isListening = false;
+
+const statusBox = document.getElementById('status');
+const resultBox = document.getElementById('result');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+function startRecognition(){
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if(!SpeechRecognition){
+    statusBox.textContent =
+      '이 브라우저는 음성 인식을 지원하지 않습니다. 최신 Chrome을 이용해 주세요.';
+    return;
+  }
+
+  if(isListening) return;
+
+  try{
+    recognition = new SpeechRecognition();
+    recognition.lang = 'ko-KR';
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function(){
+      isListening = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      statusBox.textContent = '듣고 있습니다. 말씀해 주세요.';
+      resultBox.textContent = '';
+    };
+
+    recognition.onresult = function(event){
+      let text = '';
+
+      for(let i = event.resultIndex; i < event.results.length; i++){
+        text += event.results[i][0].transcript;
+      }
+
+      resultBox.textContent = text;
+
+      const last = event.results[event.results.length - 1];
+
+      if(last && last.isFinal){
+        statusBox.textContent = '음성 인식이 완료되었습니다.';
+        // 나중에 기존 키오스크와 연결할 때 사용할 메시지
+        if(window.opener && !window.opener.closed){
+          window.opener.postMessage({
+            type:'VOICE_TRANSCRIPT',
+            text:text
+          }, '*');
+        }
+        if(window.parent !== window){
+          window.parent.postMessage({
+            type:'VOICE_TRANSCRIPT',
+            text:text
+          }, '*');
+        }
+      }
+    };
+
+    recognition.onerror = function(event){
+      const messages = {
+        'not-allowed':'마이크 권한이 차단되었습니다. 브라우저 사이트 설정을 확인해 주세요.',
+        'service-not-allowed':'음성 인식 서비스 사용이 제한되었습니다.',
+        'audio-capture':'마이크를 찾을 수 없습니다.',
+        'network':'음성 인식 서버에 연결하지 못했습니다.',
+        'no-speech':'음성이 감지되지 않았습니다.',
+        'aborted':'음성 인식이 중단되었습니다.'
+      };
+
+      statusBox.textContent =
+        messages[event.error] || ('음성 인식 오류: ' + event.error);
+    };
+
+    recognition.onend = function(){
+      isListening = false;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    };
+
+    recognition.start();
+
+  }catch(error){
+    statusBox.textContent =
+      '시작 오류: ' + (error.message || error.name);
+    isListening = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+  }
+}
+
+function stopRecognition(){
+  if(recognition && isListening){
+    recognition.stop();
+  }
+}
+</script>
+</body>
+</html>
