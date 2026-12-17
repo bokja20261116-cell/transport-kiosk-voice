@@ -171,11 +171,14 @@ function sendStatus(type,message){
 
 // 키오스크에서 보내는 명령 수신
 window.addEventListener('message',function(event){
-  if(event.origin !== 'https://script.google.com' &&
-     !event.origin.includes('googleusercontent.com')){
-    return;
+  if(event.data && event.data.type === 'START_VOICE'){
+    startRecognition();
   }
 
+  if(event.data && event.data.type === 'STOP_VOICE'){
+    stopRecognition();
+  }
+});
   if(!event.data) return;
 
   if(event.data.type === 'START_VOICE'){
