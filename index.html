@@ -125,20 +125,14 @@ function startRecognition(){
     };
 
     recognition.onerror = function(event){
-      const messages = {
-        'not-allowed':'마이크 권한이 차단되었습니다.',
-        'service-not-allowed':'음성 인식 서비스 사용이 제한되었습니다.',
-        'audio-capture':'마이크를 찾을 수 없습니다.',
-        'network':'음성 인식 서버 연결에 실패했습니다.',
-        'no-speech':'음성이 감지되지 않았습니다.',
-        'aborted':'음성 인식이 중단되었습니다.'
-      };
+  const message = '음성 인식 오류 코드: ' + event.error;
 
-      const message = messages[event.error] || ('음성 인식 오류: ' + event.error);
-      statusBox.textContent = message;
-      sendStatus('ERROR',message);
-    };
+  console.log(message);
 
+  statusBox.textContent = message;
+  sendStatus('ERROR', message);
+};
+    
     recognition.onend = function(){
       isListening = false;
       startBtn.disabled = false;
