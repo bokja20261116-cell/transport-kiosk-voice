@@ -58,18 +58,19 @@ button:disabled{opacity:.5}
 <body>
 <div class="card">
   <h1>음성 인식 연결</h1>
-  <p>키오스크에서 음성 버튼을 누르면 자동으로 시작됩니다.</p>
+  <p>음성으로 말하기 버튼을 누르고 목적지를 말씀해 주세요.</p>
 
   <button id="startBtn" onclick="startRecognition()">음성으로 말하기</button>
   <button id="stopBtn" onclick="stopRecognition()" disabled>인식 중지</button>
 
-  <div id="status">키오스크의 음성 버튼을 눌러 주세요.</div>
+  <div id="status">음성으로 말하기를 눌러 주세요.</div>
   <div id="result">인식된 내용이 여기에 표시됩니다.</div>
 </div>
 
 <script>
 let recognition = null;
 let isListening = false;
+let transcriptSent = false;
 
 const statusBox = document.getElementById('status');
 const resultBox = document.getElementById('result');
@@ -82,7 +83,6 @@ function startRecognition(){
 
   if(!SpeechRecognition){
     sendStatus('ERROR','이 브라우저는 음성 인식을 지원하지 않습니다.');
-    statusBox.textContent = '최신 Chrome을 이용해 주세요.';
     return;
   }
 
@@ -95,48 +95,62 @@ function startRecognition(){
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
+    transcriptSent = false;
+
     recognition.onstart = function(){
       isListening = true;
       startBtn.disabled = true;
       stopBtn.disabled = false;
-      statusBox.textContent = '듣고 있습니다. 말씀해 주세요.';
+      statusBox.textContent = '듣고 있습니다. 목적지를 말씀해 주세요.';
       resultBox.textContent = '';
       sendStatus('LISTENING','듣고 있습니다.');
     };
 
     recognition.onresult = function(event){
-      let text = '';
+      let finalText = '';
+      let interimText = '';
 
       for(let i = 0; i < event.results.length; i++){
-        text += event.results[i][0].transcript;
+        const item = event.results[i];
+
+        if(item.isFinal){
+          finalText += item[0].transcript;
+        }else{
+          interimText += item[0].transcript;
+        }
       }
 
-      resultBox.textContent = text;
+      const displayText = (finalText + interimText).trim();
+      resultBox.textContent = displayText;
 
-      const last = event.results[event.results.length - 1];
+      if(finalText.trim() && !transcriptSent){
+        transcriptSent = true;
 
-      if(last && last.isFinal){
-        statusBox.textContent = '음성 인식이 완료되었습니다.';
+        statusBox.textContent = '인식 완료. 키오스크로 전달합니다.';
+
         window.parent.postMessage({
           type:'VOICE_TRANSCRIPT',
-          transcript:text
-        }, '*');
+          transcript:finalText.trim()
+        }, 'https://script.google.com');
       }
     };
 
     recognition.onerror = function(event){
-  const message = '음성 인식 오류 코드: ' + event.error;
+      const message = '음성 인식 오류 코드: ' + event.error;
 
-  console.log(message);
+      console.log(message);
+      statusBox.textContent = message;
+      sendStatus('ERROR',message);
+    };
 
-  statusBox.textContent = message;
-  sendStatus('ERROR', message);
-};
-    
     recognition.onend = function(){
       isListening = false;
       startBtn.disabled = false;
       stopBtn.disabled = true;
+
+      if(!transcriptSent && !statusBox.textContent.includes('오류')){
+        statusBox.textContent = '음성이 인식되지 않았습니다. 다시 말씀해 주세요.';
+      }
     };
 
     recognition.start();
@@ -160,19 +174,11 @@ function sendStatus(type,message){
   window.parent.postMessage({
     type:type,
     message:message
-  }, '*');
+  }, 'https://script.google.com');
 }
 
 // 키오스크에서 보내는 명령 수신
 window.addEventListener('message',function(event){
-  if(event.data && event.data.type === 'START_VOICE'){
-    startRecognition();
-  }
-
-  if(event.data && event.data.type === 'STOP_VOICE'){
-    stopRecognition();
-  }
-});
   if(!event.data) return;
 
   if(event.data.type === 'START_VOICE'){
